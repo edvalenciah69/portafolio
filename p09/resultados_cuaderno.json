@@ -1,0 +1,264 @@
+{
+ "meta": {
+  "generado": "2026-12-14",
+  "modelo_elegido": "Gradient boosting (Elo + control)",
+  "modelo_con_apertura": "Gradient boosting + apertura",
+  "filas_limpias": 120934,
+  "partidas": {
+   "entrenamiento": 76675,
+   "validación": 19823,
+   "prueba": 24436,
+   "prueba, solo jugadores nuevos": 1078
+  },
+  "log_loss_prueba": 0.7302,
+  "control_de_la_ventana": "60+0"
+ },
+ "validacion": [
+  {
+   "modelo": "Modelo Ingenuo (Clase mayoritaria) (Elo + control)",
+   "exactitud": 50.9,
+   "exactitud solo decisivas": 52.6,
+   "log_loss": 17.69
+  },
+  {
+   "modelo": "Modelo Ingenuo (Clase mayoritaria) + apertura",
+   "exactitud": 50.9,
+   "exactitud solo decisivas": 52.6,
+   "log_loss": 17.69
+  },
+  {
+   "modelo": "Regresión logística (Elo + control)",
+   "exactitud": 63.6,
+   "exactitud solo decisivas": 65.7,
+   "log_loss": 0.7318
+  },
+  {
+   "modelo": "Regresión logística + apertura",
+   "exactitud": 63.8,
+   "exactitud solo decisivas": 65.9,
+   "log_loss": 0.7332
+  },
+  {
+   "modelo": "Random forest (Elo + control)",
+   "exactitud": 63.4,
+   "exactitud solo decisivas": 65.5,
+   "log_loss": 0.7354
+  },
+  {
+   "modelo": "Random forest + apertura",
+   "exactitud": 63.7,
+   "exactitud solo decisivas": 65.8,
+   "log_loss": 0.7425
+  },
+  {
+   "modelo": "Gradient boosting (Elo + control)",
+   "exactitud": 63.6,
+   "exactitud solo decisivas": 65.7,
+   "log_loss": 0.7314
+  },
+  {
+   "modelo": "Gradient boosting + apertura",
+   "exactitud": 63.7,
+   "exactitud solo decisivas": 65.8,
+   "log_loss": 0.7315
+  },
+  {
+   "modelo": "Línea base: siempre blancas",
+   "exactitud": 50.9,
+   "exactitud solo decisivas": 52.6,
+   "log_loss": 0.8114
+  },
+  {
+   "modelo": "Línea base: gana el de mayor Elo",
+   "exactitud": 63.7,
+   "exactitud solo decisivas": 65.8,
+   "log_loss": null
+  }
+ ],
+ "prueba": [
+  {
+   "parte": "prueba",
+   "modelo": "siempre blancas",
+   "todas": 51.3,
+   "solo decisivas": 53.0,
+   "log_loss": null
+  },
+  {
+   "parte": "prueba",
+   "modelo": "mayor Elo",
+   "todas": 64.1,
+   "solo decisivas": 66.2,
+   "log_loss": null
+  },
+  {
+   "parte": "prueba",
+   "modelo": "Gradient boosting (Elo + control)",
+   "todas": 64.1,
+   "solo decisivas": 66.2,
+   "log_loss": 0.7302
+  },
+  {
+   "parte": "prueba",
+   "modelo": "Gradient boosting + apertura",
+   "todas": 64.0,
+   "solo decisivas": 66.1,
+   "log_loss": 0.7304
+  },
+  {
+   "parte": "prueba, solo jugadores nuevos",
+   "modelo": "siempre blancas",
+   "todas": 53.8,
+   "solo decisivas": 55.6,
+   "log_loss": null
+  },
+  {
+   "parte": "prueba, solo jugadores nuevos",
+   "modelo": "mayor Elo",
+   "todas": 66.4,
+   "solo decisivas": 68.6,
+   "log_loss": null
+  },
+  {
+   "parte": "prueba, solo jugadores nuevos",
+   "modelo": "Gradient boosting (Elo + control)",
+   "todas": 65.7,
+   "solo decisivas": 67.8,
+   "log_loss": 0.7188
+  },
+  {
+   "parte": "prueba, solo jugadores nuevos",
+   "modelo": "Gradient boosting + apertura",
+   "todas": 65.5,
+   "solo decisivas": 67.6,
+   "log_loss": 0.7182
+  }
+ ],
+ "diferencias": [
+  {
+   "parte": "prueba",
+   "modelo": "Gradient boosting (Elo + control)",
+   "dif": -0.01,
+   "ic_inf": -0.3,
+   "ic_sup": 0.27
+  },
+  {
+   "parte": "prueba",
+   "modelo": "Gradient boosting + apertura",
+   "dif": -0.09,
+   "ic_inf": -0.4,
+   "ic_sup": 0.2
+  },
+  {
+   "parte": "prueba, solo jugadores nuevos",
+   "modelo": "Gradient boosting (Elo + control)",
+   "dif": -0.74,
+   "ic_inf": -1.86,
+   "ic_sup": 0.28
+  },
+  {
+   "parte": "prueba, solo jugadores nuevos",
+   "modelo": "Gradient boosting + apertura",
+   "dif": -0.93,
+   "ic_inf": -2.13,
+   "ic_sup": 0.28
+  }
+ ],
+ "importancia": [
+  {
+   "grupo": "Control de tiempo",
+   "aumento de log_loss": 0.0020470516680686003,
+   "desv.": 0.0002312026893849807
+  },
+  {
+   "grupo": "Nivel medio (Elo medio)",
+   "aumento de log_loss": 0.0022258913301124728,
+   "desv.": 0.00036995932157367795
+  },
+  {
+   "grupo": "Diferencia de Elo",
+   "aumento de log_loss": 0.16876296705838922,
+   "desv.": 0.0024613773510286582
+  }
+ ],
+ "ablacion": {
+  "solo frecuencias de clase": 0.8114148693568297,
+  "dif_elo": 0.7331447055694189,
+  "dif_elo + elo_medio": 0.7325521837309891,
+  "dif_elo + control de tiempo": 0.7327819239482977,
+  "dif_elo + elo_medio + control": 0.7318155730838277
+ },
+ "ventana": [
+  {
+   "elo_medio": "Elo medio 1200",
+   "dif_elo mínima": -60,
+   "dif_elo máxima": 0,
+   "dif_elo con puntaje 0,5": -30
+  },
+  {
+   "elo_medio": "Elo medio 1500",
+   "dif_elo mínima": -50,
+   "dif_elo máxima": 30,
+   "dif_elo con puntaje 0,5": -20
+  },
+  {
+   "elo_medio": "Elo medio 1800",
+   "dif_elo mínima": -50,
+   "dif_elo máxima": 30,
+   "dif_elo con puntaje 0,5": -20
+  }
+ ],
+ "costos": [
+  {
+   "delta": "δ = 0.03",
+   "% de partidas que se ofrecen": 7.6,
+   "puntaje esperado medio": 0.497,
+   "puntaje real de las blancas": 0.472,
+   "% gana el de más Elo": 50.4,
+   "% gana el de menos Elo": 45.7,
+   "% tablas": 3.9
+  },
+  {
+   "delta": "δ = 0.05",
+   "% de partidas que se ofrecen": 18.6,
+   "puntaje esperado medio": 0.503,
+   "puntaje real de las blancas": 0.489,
+   "% gana el de más Elo": 50.1,
+   "% gana el de menos Elo": 46.3,
+   "% tablas": 3.7
+  },
+  {
+   "delta": "δ = 0.1",
+   "% de partidas que se ofrecen": 38.7,
+   "puntaje esperado medio": 0.506,
+   "puntaje real de las blancas": 0.497,
+   "% gana el de más Elo": 53.0,
+   "% gana el de menos Elo": 43.2,
+   "% tablas": 3.8
+  },
+  {
+   "delta": "δ = 0.15",
+   "% de partidas que se ofrecen": 56.2,
+   "puntaje esperado medio": 0.505,
+   "puntaje real de las blancas": 0.5,
+   "% gana el de más Elo": 55.6,
+   "% gana el de menos Elo": 40.5,
+   "% tablas": 3.9
+  },
+  {
+   "delta": "δ = 0.25",
+   "% de partidas que se ofrecen": 79.9,
+   "puntaje esperado medio": 0.517,
+   "puntaje real de las blancas": 0.517,
+   "% gana el de más Elo": 59.6,
+   "% gana el de menos Elo": 36.9,
+   "% tablas": 3.6
+  }
+ ],
+ "regla_ingenua": {
+  "umbral_dif_elo": 41.0,
+  "partidas": 4630,
+  "puntaje_real_blancas": 0.5120950323974082,
+  "partidas_modelo": 4547,
+  "puntaje_real_blancas_modelo": 0.4893336265669672
+ }
+}
