@@ -1,27 +1,29 @@
-"""Tablero del proyecto final: ajedrez 60+0, ventana de emparejamiento por Elo.
+"""Tablero del proyecto final de ajedrez.
 
 Para verlo en tu computador:   streamlit run tablero.py
-El tablero no descarga ni modela nada. Lee `resultados_cuaderno.json`, el archivo que tu
-cuaderno guarda al final (debe estar junto a este archivo; si no está, se lee del repositorio).
-Así el tablero y el cuaderno siempre dicen lo mismo.
+El tablero no entrena nada. Lee dos archivos que salen del cuaderno y deben estar junto a él:
+  - resultados_cuaderno.json : las tablas del cuaderno.
+  - predicciones_prueba.csv  : el puntaje esperado de cada partida de prueba, según cada modelo.
+Con el segundo, cualquier δ se calcula al momento.
 
-Lo que debes cambiar está marcado con CAMBIA.
+Lo que se puede cambiar está marcado con CAMBIA.
 """
 import json
 from pathlib import Path
-from urllib.request import urlopen
 
 import pandas as pd
+import plotly.graph_objects as go
 import streamlit as st
 
-# CAMBIA: el título, a quién le hablas y tu decisión en tres frases.
-TITULO = "Ajedrez 60+0: ¿qué tan ancha debe ser la ventana de emparejamiento?"
+AQUI = Path(__file__).parent
+TITULO = "Ajedrez: ¿qué tan ancha debe ser la ventana de emparejamiento?"   # CAMBIA
 PARA_QUIEN = "Para quien decide las reglas de emparejamiento de la plataforma."
-FUENTE = "Resultados del cuaderno p09 (resultados_cuaderno.json). Elaboración propia."  # CAMBIA: cita tu base de datos
-DELTA_RECOMENDADO = "δ = 0.1"  # CAMBIA: la ventana que recomiendas (debe existir en la tabla de costos)
+DELTA_RECOMENDADO = 0.05                                                   # CAMBIA
 
-ARCHIVO = "resultados_cuaderno.json"
-URL = "https://github.com/edvalenciah69/portafolio/raw/refs/heads/main/p09/resultados_cuaderno.json"
+MODELOS = {
+    "elo": {"nombre": "Elo y control de tiempo", "color": "#1D4E89", "linea": "solid"},
+    "jugadas": {"nombre": "Con jugadas de apertura", "color": "#D7263D", "linea": "dash"},
+}
 
 st.set_page_config(page_title=TITULO, layout="wide")
 
@@ -33,126 +35,141 @@ def n(x, d=1):
 
 @st.cache_data
 def cargar():
-    local = Path(__file__).parent / ARCHIVO
-    if local.exists():
-        return json.loads(local.read_text(encoding="utf-8"))
-    with urlopen(URL, timeout=20) as r:
-        return json.loads(r.read().decode("utf-8"))
+    R = json.loads((AQUI / "resultados_cuaderno.json").read_text(encoding="utf-8"))
+    P = pd.read_csv(AQUI / "predicciones_prueba.csv")
+    return R, P
 
 
-R = cargar()
+def costos(P, clave, delta):
+    """Lo mismo que la celda 4.1 del cuaderno, para cualquier δ."""
+    s = P[(P[f"puntaje_{clave}"] - 0.5).abs() <= delta + 1e-9]
+    if s.empty:
+        return None
+    real = (s["resultado"] == "1-0") + 0.5 * (s["resultado"] == "1/2-1/2")
+    decisiva = s["resultado"] != "1/2-1/2"
+    gana_mas = ((s["dif_elo"] > 0) & (s["resultado"] == "1-0")) | ((s["dif_elo"] <= 0) & (s["resultado"] == "0-1"))
+    return {"partidas": len(s), "ofrece": 100 * len(s) / len(P), "real": real.mean(),
+            "mas": 100 * (gana_mas & decisiva).mean(), "menos": 100 * (~gana_mas & decisiva).mean()}
+
+
+@st.cache_data
+def curvas(parte, clave):
+    _, P = cargar()
+    if parte == "prueba, solo jugadores nuevos":
+        P = P[P["nuevos"] == 1]
+    filas = []
+    for i in range(2, 61):                      # δ de 0,01 a 0,30
+        c = costos(P, clave, i / 200)
+        if c:
+            filas.append({"delta": i / 200, **c})
+    return pd.DataFrame(filas)
+
+
+R, predicciones = cargar()
 meta = R["meta"]
-costos = pd.DataFrame(R["costos"]).set_index("delta")
 prueba = pd.DataFrame(R["prueba"])
 difs = pd.DataFrame(R["diferencias"])
-importancia = pd.DataFrame(R["importancia"]).set_index("grupo")
-ventana = pd.DataFrame(R["ventana"]).set_index("elo_medio")
-validacion = pd.DataFrame(R["validacion"]).set_index("modelo")
-ablacion = pd.Series(R["ablacion"], name="log_loss (menor es mejor)")
-ingenua = R["regla_ingenua"]
+
+# ---------------------------------------------------------------- Opciones
+st.sidebar.header("Opciones")
+delta = st.sidebar.slider("Ventana de emparejamiento (δ)", 0.01, 0.30, DELTA_RECOMENDADO, 0.005, format="%.3f",
+                          help="Se ofrece la partida si el puntaje esperado de las blancas está en 0,5 ± δ.")
+opcion = st.sidebar.radio("Qué modelo ver", ["Elo y control de tiempo", "Con jugadas de apertura", "Comparar los dos"],
+                          index=2)
+claves = {"Elo y control de tiempo": ["elo"], "Con jugadas de apertura": ["jugadas"],
+          "Comparar los dos": ["elo", "jugadas"]}[opcion]
+parte = st.sidebar.radio("Partidas de prueba", ["prueba", "prueba, solo jugadores nuevos"],
+                         format_func={"prueba": "Todas", "prueba, solo jugadores nuevos": "Solo jugadores nuevos"}.get)
+P = predicciones if parte == "prueba" else predicciones[predicciones["nuevos"] == 1]
 
 st.title(TITULO)
-st.caption(f"{PARA_QUIEN} Control de tiempo: {meta['control_de_la_ventana']}. "
-           f"Partidas limpias: {n(meta['filas_limpias'], 0)}.")
+st.caption(f"{PARA_QUIEN} Partidas de prueba en la vista: {n(len(P), 0)}. Puntaje = victorias + ½ tablas.")
+if "jugadas" in claves:
+    st.info("Las jugadas no existen al momento de emparejar: el modelo con apertura sirve para comparar, no para decidir.")
 
-# La barra lateral es donde quien decide cambia las opciones.
-st.sidebar.header("Opciones")
-opciones_delta = list(costos.index)
-delta = st.sidebar.selectbox(
-    "Ventana de emparejamiento (δ)", opciones_delta,
-    index=opciones_delta.index(DELTA_RECOMENDADO) if DELTA_RECOMENDADO in opciones_delta else 0,
-    help="δ más grande = se ofrecen más partidas, pero menos parejas.",
-)
-parte = st.sidebar.selectbox("Partidas de prueba a mirar", list(prueba["parte"].unique()))
-conteo = st.sidebar.radio("Qué partidas cuentan en la exactitud", ["todas", "solo decisivas"], horizontal=True)
+# ---------------------------------------------------------------- Cifras en vivo
+st.subheader(f"Qué pasa con δ = {n(delta, 3)}")
+for clave in claves:
+    c = costos(P, clave, delta)
+    st.markdown(f"**{MODELOS[clave]['nombre']}**")
+    if c is None:
+        st.warning("Con ese δ no se ofrece ninguna partida.")
+        continue
+    a, b, d, e = st.columns(4)
+    a.metric("Partidas que se ofrecen", f"{n(c['ofrece'])} %")
+    b.metric("Puntaje real de las blancas", n(c["real"], 3))
+    d.metric("Gana el de más Elo", f"{n(c['mas'])} %")
+    e.metric("Gana el de menos Elo", f"{n(c['menos'])} %")
+if len(claves) == 2:
+    dentro = [(P[f"puntaje_{k}"] - 0.5).abs() <= delta + 1e-9 for k in claves]
+    st.markdown(f"Los dos modelos **deciden distinto en {n(100 * (dentro[0] != dentro[1]).mean())} %** de las partidas.")
 
-fila = costos.loc[delta]
 
-# Tres cifras arriba: lo que cuesta la ventana elegida.
-a, b, c = st.columns(3)
-a.metric("Partidas que se ofrecen", f"{n(fila['% de partidas que se ofrecen'])} %")
-b.metric("Puntaje real de las blancas", n(fila["puntaje real de las blancas"], 3),
-         delta=f"{n(fila['puntaje real de las blancas'] - 0.5, 3)} frente a 0,5 (parejo)", delta_color="off")
-c.metric("Ventaja del jugador de más Elo",
-         f"{n(fila['% gana el de más Elo'] - fila['% gana el de menos Elo'])} puntos",
-         delta=f"gana {n(fila['% gana el de más Elo'])} % contra {n(fila['% gana el de menos Elo'])} %", delta_color="off")
+def grafica(columna, titulo, formato):
+    fig = go.Figure()
+    for clave in claves:
+        m, t = MODELOS[clave], curvas(parte, clave)
+        fig.add_trace(go.Scatter(x=t["delta"], y=t[columna], name=m["nombre"], mode="lines",
+                                 line={"color": m["color"], "dash": m["linea"], "width": 2},
+                                 hovertemplate=f"δ %{{x:.3f}}: %{{y:{formato}}}<extra>{m['nombre']}</extra>"))
+    fig.add_vline(x=delta, line_color="#9AA5B1", line_width=2)
+    fig.update_layout(title=titulo, height=340, margin={"t": 50, "b": 10}, xaxis_title="δ",
+                      legend={"orientation": "h", "y": -0.25})
+    return fig
 
-# 1. Costos de cada ventana
-st.subheader("Lo que cuesta cada ventana")
+
 izq, der = st.columns(2)
-with izq:
-    st.markdown("**% de partidas que se ofrecen**")
-    st.bar_chart(costos[["% de partidas que se ofrecen"]])
-with der:
-    st.markdown("**¿Quién gana? (% de partidas)**")
-    st.bar_chart(costos[["% gana el de más Elo", "% gana el de menos Elo"]], stack=False)
-st.caption("Más ventana ofrece más partidas, pero el de más Elo gana cada vez más: las partidas dejan de ser parejas.")
+izq.plotly_chart(grafica("ofrece", "% de partidas que se ofrecen", ".1f"))
+fig = grafica("real", "Puntaje real de las blancas (0,5 = parejo)", ".3f")
+fig.add_hline(y=0.5, line_dash="dot", line_color="#9AA5B1")
+der.plotly_chart(fig)
 
-# 2. ¿Sirve un modelo?
-st.subheader(f"¿Un modelo le gana a la regla simple? ({parte})")
-vista = prueba[prueba["parte"] == parte].set_index("modelo")
-izq, der = st.columns([3, 2])
-with izq:
-    st.bar_chart(vista[[conteo]], horizontal=True)
-    st.caption(f"Exactitud (%), {conteo}. Los modelos usan Elo y control de tiempo; el de apertura agrega la apertura.")
-with der:
-    d = difs[difs["parte"] == parte][["modelo", "dif", "ic_inf", "ic_sup"]].rename(columns={
-        "dif": "Diferencia frente a mayor Elo (puntos)", "ic_inf": "Intervalo, límite inferior", "ic_sup": "Intervalo, límite superior"})
-    st.markdown("**Diferencia de exactitud frente a la regla «gana el de mayor Elo»**")
-    st.dataframe(d.set_index("modelo"), use_container_width=True)
-    st.caption("Si el intervalo incluye 0, no se puede afirmar que el modelo sea mejor ni peor que la regla.")
+# ---------------------------------------------------------------- Comportamiento
+st.subheader("Cómo se comporta cada modelo")
+muestra = P.sample(min(1500, len(P)), random_state=0)
+fig = go.Figure()
+fig.add_hrect(y0=0.5 - delta, y1=0.5 + delta, fillcolor="#9AA5B1", opacity=0.2, line_width=0)
+for clave in claves:
+    m = MODELOS[clave]
+    fig.add_trace(go.Scattergl(x=muestra["dif_elo"], y=muestra[f"puntaje_{clave}"], mode="markers", name=m["nombre"],
+                               marker={"color": m["color"], "size": 5, "opacity": 0.45,
+                                       "symbol": "circle" if clave == "elo" else "x"}))
+fig.update_layout(height=420, margin={"t": 10}, xaxis_title="Elo de blancas menos Elo de negras",
+                  yaxis_title="puntaje esperado", xaxis_range=[-600, 600], legend={"orientation": "h", "y": -0.2})
+st.plotly_chart(fig)
+st.caption("Cada punto es una partida (muestra). La franja gris son las que se ofrecen con el δ elegido.")
 
-# 3. Qué pesa
-st.subheader("Qué información pesa en la predicción")
-izq, der = st.columns(2)
-with izq:
-    st.markdown("**Aumento de log_loss al desordenar cada grupo**")
-    st.bar_chart(importancia[["aumento de log_loss"]], horizontal=True)
-with der:
-    st.markdown("**Prueba de ablación: log_loss con cada grupo de variables**")
-    st.bar_chart(ablacion, horizontal=True)
-st.caption("Casi todo lo aporta la diferencia de Elo; el control de tiempo y el nivel medio aportan muy poco.")
+# ---------------------------------------------------------------- Acierto (cifras del cuaderno)
+st.subheader("¿Le gana a la regla «gana el de mayor Elo»?")
+nombres = {"elo": meta["modelo_elegido"], "jugadas": meta["modelo_con_apertura"]}
+filas = prueba[(prueba["parte"] == parte) & prueba["modelo"].isin(["mayor Elo"] + [nombres[k] for k in claves])]
+st.dataframe(filas[["modelo", "todas", "solo decisivas", "log_loss"]].rename(columns={
+    "todas": "exactitud (%)", "solo decisivas": "exactitud solo decisivas (%)", "log_loss": "pérdida logarítmica"}),
+    hide_index=True)
+d = difs[(difs["parte"] == parte) & difs["modelo"].isin([nombres[k] for k in claves])]
+st.dataframe(d[["modelo", "dif", "ic_inf", "ic_sup"]].rename(columns={
+    "dif": "diferencia frente a mayor Elo (puntos)", "ic_inf": "IC 95 % inferior", "ic_sup": "IC 95 % superior"}),
+    hide_index=True)
+st.caption("Si el intervalo incluye 0, no se puede afirmar que el modelo sea mejor ni peor que la regla.")
 
-# 4. Ventana por nivel
-st.subheader("Ventana de diferencia de Elo por nivel medio")
-st.dataframe(ventana, use_container_width=True)
-st.caption("Diferencia de Elo (blancas − negras, supuesto) en la que se ofrece la partida; la última columna es donde las blancas puntúan 0,5.")
+# ---------------------------------------------------------------- Qué pesa y ventana
+st.subheader("Qué información pesa")
+imp = pd.DataFrame(R["importancia"]).sort_values("aumento de log_loss")
+fig = go.Figure(go.Bar(x=imp["aumento de log_loss"], y=imp["grupo"], orientation="h", marker_color="#1D4E89"))
+fig.update_layout(height=260, margin={"t": 10}, xaxis_title="aumento de la pérdida logarítmica al barajar")
+st.plotly_chart(fig)
+st.subheader(f"Ventana de diferencia de Elo por nivel ({meta['control_de_la_ventana']}, δ = 0,05)")
+st.dataframe(pd.DataFrame(R["ventana"]), hide_index=True)
 
-# La decisión en tres frases: se arman con las cifras del cuaderno.
-rec = costos.loc[DELTA_RECOMENDADO] if DELTA_RECOMENDADO in costos.index else fila
-amplia = costos.iloc[-1]
-gb = difs[(difs["parte"] == "prueba") & (difs["modelo"] == meta["modelo_elegido"])].iloc[0]
-nv = difs[(difs["parte"] == "prueba, solo jugadores nuevos") & (difs["modelo"] == meta["modelo_elegido"])].iloc[0]
-
-DECISION = [
-    f"Qué recomiendo: ofrecer las partidas con la ventana {DELTA_RECOMENDADO.replace('.', ',')} y emparejar solo por diferencia de Elo, "
-    "sin un modelo más complejo.",
-    f"Por qué: con esa ventana se ofrece {n(rec['% de partidas que se ofrecen'])} % de las partidas y las blancas puntúan "
-    f"{n(rec['puntaje real de las blancas'], 3)}. Con {costos.index[-1].replace('.', ',')} se ofrece {n(amplia['% de partidas que se ofrecen'])} %, "
-    f"pero el de más Elo gana {n(amplia['% gana el de más Elo'])} % contra {n(amplia['% gana el de menos Elo'])} %. "
-    f"Además, el modelo elegido no mejora la regla de mayor Elo ({n(gb['dif'], 2)} puntos de exactitud, intervalo de {n(gb['ic_inf'], 2)} a {n(gb['ic_sup'], 2)}).",
-    f"Qué tan seguro estoy y qué lo cambiaría: la prueba tiene {n(meta['partidas']['prueba'], 0)} partidas, pero solo vale para el control {meta['control_de_la_ventana']}. "
-    f"Con jugadores nuevos ({n(meta['partidas']['prueba, solo jugadores nuevos'], 0)} partidas) el modelo queda {n(abs(nv['dif']), 2)} puntos por debajo de la regla, "
-    f"con un intervalo de {n(nv['ic_inf'], 2)} a {n(nv['ic_sup'], 2)}: no es concluyente. Cambiaría mi recomendación si otro control de tiempo o más partidas de jugadores nuevos mostraran que el modelo gana.",
-]
-
+# ---------------------------------------------------------------- Decisión (fija: no cambia con el deslizador)
+base = {float(f["delta"].split("=")[1]): f for f in R["costos"]}[DELTA_RECOMENDADO]
+ingenua = R["regla_ingenua"]
 st.subheader("La decisión en tres frases")
-for frase in DECISION:
-    st.markdown(f"- {frase}")
-
-with st.expander("Regla ingenua frente al modelo"):
-    st.markdown(
-        f"Con la regla ingenua (umbral de {n(ingenua['umbral_dif_elo'], 0)} puntos de diferencia de Elo) quedan {n(ingenua['partidas'], 0)} partidas "
-        f"y las blancas puntúan {n(ingenua['puntaje_real_blancas'], 3)}. Con la ventana del modelo quedan {n(ingenua['partidas_modelo'], 0)} partidas "
-        f"y las blancas puntúan {n(ingenua['puntaje_real_blancas_modelo'], 3)}."
-    )
-
-with st.expander("Ver las tablas"):
-    st.markdown("**Costos por ventana**")
-    st.dataframe(costos)
-    st.markdown("**Validación (todos los modelos)**")
-    st.dataframe(validacion)
-    st.markdown("**Prueba**")
-    st.dataframe(prueba.set_index("parte"))
-
-st.caption(f"Fuente: {FUENTE} Generado el {meta['generado']}.")
+st.markdown(
+    f"- **Qué recomiendo:** ofrecer la partida si el puntaje esperado de las blancas está en 0,5 ± {n(DELTA_RECOMENDADO, 2)}, "
+    "usando Elo y control de tiempo.\n"
+    f"- **Por qué:** se ofrece {n(base['% de partidas que se ofrecen'])} % de las partidas y las blancas puntúan "
+    f"{n(base['puntaje real de las blancas'], 3)}; las jugadas de apertura no mejoran el acierto.\n"
+    f"- **Qué tan seguro estoy:** es un solo mes de datos y no se midió retención. Una diferencia fija de Elo "
+    f"(±{ingenua['umbral_dif_elo']:.0f}) logra algo parecido ({n(ingenua['puntaje_real_blancas'], 3)}).")
+st.caption(f"Fuente: Lichess open database, enero de 2013 (CC0). Cifras del cuaderno, generadas el {meta['generado']}.")
